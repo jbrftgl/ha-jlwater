@@ -31,7 +31,7 @@ _UA = (
 )
 
 
-class JlwaterClient:
+class jlwaterClient:
     """同步客户端：登录 + 拉取 charts 数据。"""
 
     def __init__(
@@ -145,7 +145,7 @@ class JlwaterClient:
         return data
 
 
-class JlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """定时轮询南京水务水费数据。"""
 
     def __init__(
@@ -165,7 +165,7 @@ class JlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=timedelta(seconds=scan_interval),
             config_entry=config_entry,
         )
-        self.client = JlwaterClient(username, password, ocr_url, cons_no)
+        self.client = jlwaterClient(username, password, ocr_url, cons_no)
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
