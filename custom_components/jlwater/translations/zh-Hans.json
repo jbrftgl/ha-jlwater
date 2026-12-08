@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "配置南京水务",
+        "description": "输入南京水务（jlwater.com）账号信息。密码请填原始明文，程序会自动 Base64。",
+        "data": {
+          "username": "手机号 / 账号",
+          "password": "密码（明文）",
+          "ocr_url": "验证码 OCR 接口 URL",
+          "cons_no": "户号（consNo）",
+          "scan_interval": "刷新间隔（秒，≥60）"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "登录或拉取数据失败",
+      "unknown": "未知错误"
+    },
+    "abort": {
+      "already_configured": "该账号已配置"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "南京水务选项",
+        "data": {
+          "password": "密码（明文）",
+          "ocr_url": "验证码 OCR 接口 URL",
+          "cons_no": "户号（consNo）",
+          "scan_interval": "刷新间隔（秒，≥60）"
+        }
+      }
+    }
+  }
+}

@@ -1,1 +1,37 @@
-
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configure Jlwater (Nanjing Water)",
+        "description": "Enter your Nanjing Water (jlwater.com) account.",
+        "data": {
+          "username": "Phone / Account",
+          "password": "Password (plaintext)",
+          "ocr_url": "OCR endpoint URL",
+          "cons_no": "Water account number (consNo)",
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Login or data fetch failed",
+      "unknown": "Unknown error"
+    },
+    "abort": {
+      "already_configured": "Account already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Jlwater options",
+        "data": {
+          "password": "Password (plaintext)",
+          "ocr_url": "OCR endpoint URL",
+          "cons_no": "Water account number (consNo)",
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    }
+  }
+}
