@@ -1,6 +1,6 @@
 {
   "domain": "jlwater",
-  "name": "南京水务 (Jlwater)",
+  "name": "南京水务 (jlwater)",
   "codeowners": ["@yourname"],
   "config_flow": true,
   "documentation": "https://github.com/yourname/ha-jlwater",
