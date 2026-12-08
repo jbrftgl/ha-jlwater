@@ -12,8 +12,8 @@ CONF_CONS_NO = "cons_no"
 CONF_SCAN_INTERVAL = "scan_interval"
 
 # Defaults
-DEFAULT_OCR_URL = "http://192.168.10.50:7777/classification"
-DEFAULT_CONS_NO = "9123697762"
+DEFAULT_OCR_URL = "http://YOUR_OCR_SERVER_IP:7777/classification"
+DEFAULT_CONS_NO = "1234567890"
 DEFAULT_SCAN_INTERVAL = 3600  # 秒
 
 # 接口地址
