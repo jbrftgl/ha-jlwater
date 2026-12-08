@@ -1,4 +1,4 @@
-"""Config / Options flow for 南京水务 (jlwater)."""
+"""Config / Options flow for 南京水务 (Jlwater)."""
 from __future__ import annotations
 
 import logging
@@ -21,12 +21,12 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
-from .coordinator import jlwaterClient
+from .coordinator import JlwaterClient
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class jlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
+class JlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
     """首次配置流程。"""
 
     VERSION = 1
@@ -77,16 +77,16 @@ class jlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     def _validate(username: str, password: str, ocr_url: str, cons_no: str) -> None:
         """验证账号密码是否有效。"""
-        jlwaterClient(username, password, ocr_url, cons_no).fetch_chart()
+        JlwaterClient(username, password, ocr_url, cons_no).fetch_chart()
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """返回修改选项的 Flow。"""
-        return jlwaterOptionsFlow()
+        return JlwaterOptionsFlow()
 
 
-class jlwaterOptionsFlow(OptionsFlow):
+class JlwaterOptionsFlow(OptionsFlow):
     """修改配置（用户名固定不可改，其他可改）。"""
 
     async def async_step_init(
