@@ -1,4 +1,4 @@
-"""Config / Options flow for 南京水务."""
+"""Config / Options flow for 南京水务 (jlwater)."""
 from __future__ import annotations
 
 import logging
@@ -21,12 +21,12 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
 )
-from .coordinator import JlwaterClient
+from .coordinator import jlwaterClient
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class JlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
+class jlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
     """首次配置流程。"""
 
     VERSION = 1
@@ -37,11 +37,13 @@ class JlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
+            # 使用账号+户号作为唯一标识，防止同一个账号绑定多个相同户号
             unique = f"{user_input[CONF_USERNAME]}_{user_input[CONF_CONS_NO]}"
             await self.async_set_unique_id(unique)
             self._abort_if_unique_id_configured()
 
             try:
+                # 提交时实时验证登录并拉取数据
                 await self.hass.async_add_executor_job(
                     self._validate,
                     user_input[CONF_USERNAME],
@@ -58,11 +60,12 @@ class JlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
                     data=user_input,
                 )
 
+        # 配置表单：户号 CONF_CONS_NO 设为必填项
         schema = vol.Schema({
             vol.Required(CONF_USERNAME): str,
             vol.Required(CONF_PASSWORD): str,
-            vol.Optional(CONF_OCR_URL, default=DEFAULT_OCR_URL): str,
-            vol.Optional(CONF_CONS_NO, default=DEFAULT_CONS_NO): str,
+            vol.Required(CONF_OCR_URL, default=DEFAULT_OCR_URL): str,
+            vol.Required(CONF_CONS_NO): str,  # 这里去掉了默认值，强制用户自己填写
             vol.Optional(
                 CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL
             ): vol.All(int, vol.Range(min=60)),
@@ -73,16 +76,18 @@ class JlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def _validate(username: str, password: str, ocr_url: str, cons_no: str) -> None:
-        JlwaterClient(username, password, ocr_url, cons_no).fetch_chart()
+        """验证账号密码是否有效。"""
+        jlwaterClient(username, password, ocr_url, cons_no).fetch_chart()
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        return JlwaterOptionsFlow()
+        """返回修改选项的 Flow。"""
+        return jlwaterOptionsFlow()
 
 
-class JlwaterOptionsFlow(OptionsFlow):
-    """修改配置（用户名固定，不重复）。"""
+class jlwaterOptionsFlow(OptionsFlow):
+    """修改配置（用户名固定不可改，其他可改）。"""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -93,6 +98,7 @@ class JlwaterOptionsFlow(OptionsFlow):
         entry = self.config_entry
         current = {**entry.data, **entry.options}
 
+        # Options 表单：默认填入用户之前填的值
         schema = vol.Schema({
             vol.Optional(
                 CONF_PASSWORD, default=current.get(CONF_PASSWORD, "")
@@ -100,9 +106,9 @@ class JlwaterOptionsFlow(OptionsFlow):
             vol.Optional(
                 CONF_OCR_URL, default=current.get(CONF_OCR_URL, DEFAULT_OCR_URL)
             ): str,
-            vol.Optional(
+            vol.Required(
                 CONF_CONS_NO, default=current.get(CONF_CONS_NO, DEFAULT_CONS_NO)
-            ): str,
+            ): str,  # 户号仍然是必填，但会默认填入之前配置好的值
             vol.Optional(
                 CONF_SCAN_INTERVAL,
                 default=current.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
