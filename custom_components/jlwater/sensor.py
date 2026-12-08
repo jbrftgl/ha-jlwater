@@ -1,13 +1,12 @@
-"""动态 Sensor 实体：把南京水务 charts 返回的数值字段暴露成实体。"""
+"""针对南京水务 charts 接口的专用 Sensor 实体。"""
 from __future__ import annotations
 
 import logging
-import re
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -17,49 +16,45 @@ from .coordinator import JlwaterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-# 顶层不生成 sensor 的元字段
-_SKIP_TOP_KEYS = {"code", "msg", "message", "success", "update_time"}
+# 定义我们要生成的实体及其属性 (4 = for)
+_ENTITY_TYPES = {
+    "waterFee4Year": {"name": "年度水费总额", "unit": "元", "icon": "mdi:currency-cny", "state_class": SensorStateClass.TOTAL},
+    "water4Year": {"name": "年度总用水量", "unit": "m³", "icon": "mdi:water", "state_class": SensorStateClass.TOTAL},
+    "garbageFee4Year": {"name": "年度垃圾费", "unit": "元", "icon": "mdi:trash-can", "state_class": SensorStateClass.TOTAL},
+    "latest_amount": {"name": "最近一期用水量", "unit": "m³", "icon": "mdi:water-outline", "state_class": SensorStateClass.MEASUREMENT},
+    "previous_amount": {"name": "上一期用水量", "unit": "m³", "icon": "mdi:water-outline", "state_class": SensorStateClass.MEASUREMENT},
+    "latest_date": {"name": "最近抄表日期", "unit": None, "icon": "mdi:calendar", "state_class": None},
+}
 
+def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
+    """解析原始 JSON，提取需要的字段。"""
+    data = {}
+    
+    # 1. 提取顶层汇总数据 (4 = for, 代表本年度)
+    for k in ["waterFee4Year", "water4Year", "garbageFee4Year"]:
+        if k in raw:
+            data[k] = raw[k]
 
-def _coerce(value: str) -> Any:
-    """把字符串尝试转成 int / float，失败保留字符串。"""
-    s = value.strip()
-    if not s:
-        return None
-    try:
-        if "." in s or "e" in s.lower():
-            return float(s)
-        return int(s)
-    except ValueError:
-        return s
-
-
-def _flatten(data: Any, prefix: str = "") -> dict[str, Any]:
-    """把嵌套 dict 扁平化为 key -> 标量。"""
-    out: dict[str, Any] = {}
-    if not isinstance(data, dict):
-        return out
-    for k, v in data.items():
-        if prefix == "" and str(k) in _SKIP_TOP_KEYS:
-            continue
-        key = f"{prefix}_{k}" if prefix else str(k)
-        if isinstance(v, dict):
-            out.update(_flatten(v, key))
-        elif isinstance(v, list):
-            continue
-        elif isinstance(v, bool):
-            continue
-        elif isinstance(v, (int, float)):
-            out[key] = v
-        elif isinstance(v, str):
-            coerced = _coerce(v)
-            if coerced is not None:
-                out[key] = coerced
-    return out
-
-
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9_]", "_", text).lower()
+    # 2. 提取数组数据（假设按时间正序，最后一条为最新）
+    months = raw.get("months", [])
+    sums = raw.get("waterSums", [])
+    
+    if months and sums and len(months) == len(sums):
+        # 最新一期
+        data["latest_date"] = months[-1]
+        try:
+            data["latest_amount"] = float(sums[-1]) if sums[-1] else None
+        except ValueError:
+            data["latest_amount"] = None
+            
+        # 上一期（倒数第二条）
+        if len(sums) > 1:
+            try:
+                data["previous_amount"] = float(sums[-2]) if sums[-2] else None
+            except ValueError:
+                data["previous_amount"] = None
+                
+    return data
 
 
 async def async_setup_entry(
@@ -68,25 +63,14 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: JlwaterCoordinator = entry.runtime_data
-    known: set[str] = set()
 
-    @callback
-    def _discover() -> None:
-        if not coordinator.data:
-            return
-        new_entities: list[SensorEntity] = []
-        for key in _flatten(coordinator.data):
-            if key in known:
-                continue
-            known.add(key)
-            new_entities.append(JlwaterSensor(coordinator, key))
-        if new_entities:
-            _LOGGER.debug("南京水务新增 %s 个 sensor", len(new_entities))
-            async_add_entities(new_entities)
+    entities = [
+        JlwaterSensor(coordinator, key, info)
+        for key, info in _ENTITY_TYPES.items()
+    ]
+    entities.append(JlwaterRawSensor(coordinator))
 
-    async_add_entities([JlwaterRawSensor(coordinator)])
-    _discover()
-    entry.async_on_unload(coordinator.async_add_listener(_discover))
+    async_add_entities(entities)
 
 
 class _Base(CoordinatorEntity[JlwaterCoordinator]):
@@ -105,25 +89,40 @@ class _Base(CoordinatorEntity[JlwaterCoordinator]):
 
 
 class JlwaterSensor(_Base, SensorEntity):
-    """每个数值字段对应一个 sensor。"""
+    """具体的数值 Sensor。"""
 
-    _attr_icon = "mdi:water"
-
-    def __init__(self, coordinator: JlwaterCoordinator, key: str) -> None:
+    def __init__(self, coordinator: JlwaterCoordinator, key: str, info: dict) -> None:
         super().__init__(coordinator)
         self._key = key
-        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{_slug(key)}"
-        self._attr_name = key
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
+        self._attr_name = info["name"]
+        self._attr_icon = info["icon"]
+        self._attr_native_unit_of_measurement = info.get("unit")
+        self._attr_state_class = info.get("state_class")
 
     @property
     def native_value(self) -> Any:
         if not self.coordinator.data:
             return None
-        return _flatten(self.coordinator.data).get(self._key)
+        parsed = _parse_raw_data(self.coordinator.data)
+        return parsed.get(self._key)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"update_time": (self.coordinator.data or {}).get("update_time")}
+        # 在“最近一期用水量”这个实体上挂载完整的历史记录，方便用 ApexCharts 画图
+        if self._key == "latest_amount" and self.coordinator.data:
+            raw = self.coordinator.data
+            months = raw.get("months", [])
+            sums = raw.get("waterSums", [])
+            if months and sums:
+                history = []
+                for m, s in zip(months, sums):
+                    try:
+                        history.append({"date": m, "amount": float(s)})
+                    except ValueError:
+                        continue
+                return {"history": history}
+        return {}
 
 
 class JlwaterRawSensor(_Base, SensorEntity):
