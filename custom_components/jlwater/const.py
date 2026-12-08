@@ -1,0 +1,25 @@
+"""Constants for the jlwater (南京水务) integration."""
+from __future__ import annotations
+
+DOMAIN = "jlwater"
+PLATFORMS = ["sensor"]
+
+# Config keys
+CONF_USERNAME = "username"
+CONF_PASSWORD = "password"
+CONF_OCR_URL = "ocr_url"
+CONF_CONS_NO = "cons_no"
+CONF_SCAN_INTERVAL = "scan_interval"
+
+# Defaults
+DEFAULT_OCR_URL = "http://192.168.10.50:7777/classification"
+DEFAULT_CONS_NO = "9123697762"
+DEFAULT_SCAN_INTERVAL = 3600  # 秒
+
+# 接口地址
+LOGIN_URL = "https://www.jlwater.com/login.html"
+CAPTCHA_URL = "https://www.jlwater.com/captcha"
+AJAX_LOGIN_URL = "https://www.jlwater.com/user/ajaxLogin"
+CHART_URL_TEMPLATE = "https://www.jlwater.com/waterFee/charts?consNo={cons_no}"
+
+MAX_LOGIN_RETRY = 3

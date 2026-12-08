@@ -1,0 +1,12 @@
+{
+  "domain": "jlwater",
+  "name": "南京水务 (Jlwater)",
+  "codeowners": ["@yourname"],
+  "config_flow": true,
+  "documentation": "https://github.com/yourname/ha-jlwater",
+  "issue_tracker": "https://github.com/yourname/ha-jlwater/issues",
+  "dependencies": [],
+  "requirements": ["requests>=2.31.0"],
+  "iot_class": "cloud_polling",
+  "version": "1.0.0"
+}
