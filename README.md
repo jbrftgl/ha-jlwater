@@ -5,7 +5,7 @@
 ## 特性
 
 - 图形化配置（Config Flow），无需 YAML
-- 自动识别验证码（通过自建 OCR 服务）
+- 自动识别验证码（通过自建 OCR 服务，参考了https://github.com/crossgg/docker-images/tree/master/ddddocr-docker）
 - 自动 Base64 密码、Session 复用、401 / 业务码 401 / 1001 自动重登
 - 把 charts 接口返回的所有数值字段动态生成为 Sensor 实体
 - 保留一个「原始数据」实体，`attributes` 内含完整 JSON
