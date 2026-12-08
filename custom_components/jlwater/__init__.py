@@ -18,7 +18,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
 )
-from .coordinator import JlwaterCoordinator
+from .coordinator import jlwaterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """设置集成入口。"""
     data = {**entry.data, **entry.options}
-    coordinator = JlwaterCoordinator(
+    coordinator = jlwaterCoordinator(
         hass,
         entry,
         username=data[CONF_USERNAME],
