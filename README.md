@@ -1,4 +1,4 @@
-# 南京水务 (Jlwater) · Home Assistant 集成
+# 南京水务 (jlwater) · Home Assistant 集成
 
 把 [www.jlwater.com](https://www.jlwater.com)（南京水务）的户号水费数据接入 Home Assistant。
 
