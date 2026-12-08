@@ -12,7 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import JlwaterCoordinator
+from .coordinator import jlwaterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,18 +62,18 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: JlwaterCoordinator = entry.runtime_data
+    coordinator: jlwaterCoordinator = entry.runtime_data
 
     entities = [
-        JlwaterSensor(coordinator, key, info)
+        jlwaterSensor(coordinator, key, info)
         for key, info in _ENTITY_TYPES.items()
     ]
-    entities.append(JlwaterRawSensor(coordinator))
+    entities.append(jlwaterRawSensor(coordinator))
 
     async_add_entities(entities)
 
 
-class _Base(CoordinatorEntity[JlwaterCoordinator]):
+class _Base(CoordinatorEntity[jlwaterCoordinator]):
     _attr_has_entity_name = True
 
     @property
@@ -88,10 +88,10 @@ class _Base(CoordinatorEntity[JlwaterCoordinator]):
         )
 
 
-class JlwaterSensor(_Base, SensorEntity):
+class jlwaterSensor(_Base, SensorEntity):
     """具体的数值 Sensor。"""
 
-    def __init__(self, coordinator: JlwaterCoordinator, key: str, info: dict) -> None:
+    def __init__(self, coordinator: jlwaterCoordinator, key: str, info: dict) -> None:
         super().__init__(coordinator)
         self._key = key
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
@@ -125,13 +125,13 @@ class JlwaterSensor(_Base, SensorEntity):
         return {}
 
 
-class JlwaterRawSensor(_Base, SensorEntity):
+class jlwaterRawSensor(_Base, SensorEntity):
     """保留完整原始 JSON 方便调试。"""
 
     _attr_icon = "mdi:code-json"
     _attr_name = "原始数据"
 
-    def __init__(self, coordinator: JlwaterCoordinator) -> None:
+    def __init__(self, coordinator: jlwaterCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_raw"
 
