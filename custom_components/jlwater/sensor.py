@@ -4,7 +4,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorEntity,
+    SensorStateClass,
+    SensorDeviceClass,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -18,27 +22,71 @@ _LOGGER = logging.getLogger(__name__)
 
 # 定义我们要生成的实体及其属性 (4 = for)
 _ENTITY_TYPES = {
-    "waterFee4Year": {"name": "年度水费总额", "unit": "元", "icon": "mdi:currency-cny", "state_class": SensorStateClass.TOTAL},
-    "water4Year": {"name": "年度总用水量", "unit": "m³", "icon": "mdi:water", "state_class": SensorStateClass.TOTAL},
-    "garbageFee4Year": {"name": "年度垃圾费", "unit": "元", "icon": "mdi:trash-can", "state_class": SensorStateClass.TOTAL},
-    "latest_amount": {"name": "最近一期用水量", "unit": "m³", "icon": "mdi:water-outline", "state_class": SensorStateClass.MEASUREMENT},
-    "previous_amount": {"name": "上一期用水量", "unit": "m³", "icon": "mdi:water-outline", "state_class": SensorStateClass.MEASUREMENT},
-    "latest_date": {"name": "最近抄表日期", "unit": None, "icon": "mdi:calendar", "state_class": None},
+    # 1. 接入能源面板的专属实体（必须带 device_class=WATER）
+    "total_water_usage": {
+        "name": "累计用水量",
+        "unit": "m³",
+        "icon": "mdi:water",
+        "state_class": SensorStateClass.TOTAL_INCREASING,
+        "device_class": SensorDeviceClass.WATER,
+    },
+    # 2. 普通传感器
+    "waterFee4Year": {
+        "name": "年度水费总额",
+        "unit": "元",
+        "icon": "mdi:currency-cny",
+        "state_class": SensorStateClass.TOTAL,
+    },
+    "water4Year": {
+        "name": "年度总用水量",
+        "unit": "m³",
+        "icon": "mdi:water",
+        "state_class": SensorStateClass.TOTAL,
+    },
+    "garbageFee4Year": {
+        "name": "年度垃圾费",
+        "unit": "元",
+        "icon": "mdi:trash-can",
+        "state_class": SensorStateClass.TOTAL,
+    },
+    "latest_amount": {
+        "name": "最近一期用水量",
+        "unit": "m³",
+        "icon": "mdi:water-outline",
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "previous_amount": {
+        "name": "上一期用水量",
+        "unit": "m³",
+        "icon": "mdi:water-outline",
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "latest_date": {
+        "name": "最近抄表日期",
+        "unit": None,
+        "icon": "mdi:calendar",
+        "state_class": None,
+    },
 }
+
 
 def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
     """解析原始 JSON，提取需要的字段。"""
     data = {}
-    
+
     # 1. 提取顶层汇总数据 (4 = for, 代表本年度)
     for k in ["waterFee4Year", "water4Year", "garbageFee4Year"]:
         if k in raw:
             data[k] = raw[k]
 
+    # 将 water4Year 直接赋值给能源面板专用的 total_water_usage
+    if "water4Year" in data:
+        data["total_water_usage"] = data["water4Year"]
+
     # 2. 提取数组数据（假设按时间正序，最后一条为最新）
     months = raw.get("months", [])
     sums = raw.get("waterSums", [])
-    
+
     if months and sums and len(months) == len(sums):
         # 最新一期
         data["latest_date"] = months[-1]
@@ -46,14 +94,14 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
             data["latest_amount"] = float(sums[-1]) if sums[-1] else None
         except ValueError:
             data["latest_amount"] = None
-            
+
         # 上一期（倒数第二条）
         if len(sums) > 1:
             try:
                 data["previous_amount"] = float(sums[-2]) if sums[-2] else None
             except ValueError:
                 data["previous_amount"] = None
-                
+
     return data
 
 
@@ -81,7 +129,7 @@ class _Base(CoordinatorEntity[jlwaterCoordinator]):
         entry = self.coordinator.config_entry
         return DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name=f"南京水务 ({entry.data.get('username', 'account')})",
+            name=f"南京水务 {entry.data.get('username', 'account')}",
             manufacturer="jlwater.com",
             model="水费账户",
             configuration_url="https://www.jlwater.com/index",
@@ -99,6 +147,8 @@ class jlwaterSensor(_Base, SensorEntity):
         self._attr_icon = info["icon"]
         self._attr_native_unit_of_measurement = info.get("unit")
         self._attr_state_class = info.get("state_class")
+        if "device_class" in info:
+            self._attr_device_class = info["device_class"]
 
     @property
     def native_value(self) -> Any:
@@ -109,7 +159,6 @@ class jlwaterSensor(_Base, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        # 在“最近一期用水量”这个实体上挂载完整的历史记录，方便用 ApexCharts 画图
         if self._key == "latest_amount" and self.coordinator.data:
             raw = self.coordinator.data
             months = raw.get("months", [])
@@ -126,10 +175,10 @@ class jlwaterSensor(_Base, SensorEntity):
 
 
 class jlwaterRawSensor(_Base, SensorEntity):
-    """保留完整原始 JSON 方便调试。"""
+    """保留完整原始 JSON 方便调试，已改名为 更新时间。"""
 
     _attr_icon = "mdi:code-json"
-    _attr_name = "原始数据"
+    _attr_name = "更新时间"  # 修改名称
 
     def __init__(self, coordinator: jlwaterCoordinator) -> None:
         super().__init__(coordinator)
