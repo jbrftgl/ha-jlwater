@@ -2,8 +2,6 @@
 
 把 [www.jlwater.com](https://www.jlwater.com)（南京水务）的户号水费数据接入 Home Assistant。
 
-> 注：`jlwater.com` 是**南京水务**（"jl" 指江宁/金陵），不是吉林水务。
-
 ## 特性
 
 - 图形化配置（Config Flow），无需 YAML
