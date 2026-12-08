@@ -11,9 +11,9 @@ CONF_OCR_URL = "ocr_url"
 CONF_CONS_NO = "cons_no"
 CONF_SCAN_INTERVAL = "scan_interval"
 
-# Defaults
+# Defaults (隐私保护：去掉了真实的户号和内网IP)
 DEFAULT_OCR_URL = "http://YOUR_OCR_SERVER_IP:7777/classification"
-DEFAULT_CONS_NO = "1234567890"
+DEFAULT_CONS_NO = ""
 DEFAULT_SCAN_INTERVAL = 3600  # 秒
 
 # 接口地址
