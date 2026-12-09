@@ -49,7 +49,7 @@ class jlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input[CONF_OCR_URL],
                     user_input[CONF_CONS_NO],
                 )
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 _LOGGER.warning("校验南京水务账号失败: %s", err)
                 errors["base"] = "cannot_connect"
             else:
