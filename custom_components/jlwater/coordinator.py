@@ -19,6 +19,7 @@ from .const import (
     CAPTCHA_URL,
     CHART_URL_TEMPLATE,
     DOMAIN,
+    LADDER_URL,
     LOGIN_URL,
     MAX_LOGIN_RETRY,
 )
@@ -32,7 +33,7 @@ _UA = (
 
 
 class jlwaterClient:
-    """同步客户端：登录 + 拉取 charts 数据。"""
+    """同步客户端：登录 + 拉取 charts 和 阶梯数据。"""
 
     def __init__(
         self,
@@ -144,6 +145,29 @@ class jlwaterClient:
             raise RuntimeError(f"业务码 {code}: {data.get('msg')}")
         return data
 
+    def fetch_ladder_info(self) -> dict[str, Any]:
+        """获取阶梯信息。"""
+        if self._session is None:
+            self._session = self._login()
+
+        headers = {
+            "User-Agent": _UA,
+            "Referer": "https://www.jlwater.com/index",
+            "Accept": "application/json, text/javascript, */*; q=0.01",
+            "X-Requested-With": "XMLHttpRequest",
+        }
+        try:
+            resp = self._session.get(LADDER_URL, headers=headers, timeout=10)
+            if resp.status_code == 200:
+                data = resp.json()
+                if str(data.get("code")) in ("200", "0"):
+                    return data.get("data", {})
+                else:
+                    _LOGGER.warning("阶梯接口返回异常: %s", data.get("message"))
+        except Exception as err:
+            _LOGGER.warning("获取阶梯信息异常: %s", err)
+        return {}
+
 
 class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """定时轮询南京水务水费数据。"""
@@ -170,7 +194,14 @@ class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         try:
             data = await self.hass.async_add_executor_job(self.client.fetch_chart)
+            
+            # 获取阶梯信息并合并到主数据中
+            ladder_data = await self.hass.async_add_executor_job(self.client.fetch_ladder_info)
+            if ladder_data:
+                data["ladder_info"] = ladder_data
+                
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed(str(err)) from err
+        
         data["update_time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
         return data
