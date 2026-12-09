@@ -22,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # 定义我们要生成的实体及其属性 (4 = for)
 _ENTITY_TYPES = {
-    # 1. 接入能源面板的专属实体（必须带 device_class=WATER）
+    # --- 能源面板 / 核心用水实体 ---
     "total_water_usage": {
         "name": "累计用水量",
         "unit": "m³",
@@ -30,7 +30,38 @@ _ENTITY_TYPES = {
         "state_class": SensorStateClass.TOTAL_INCREASING,
         "device_class": SensorDeviceClass.WATER,
     },
-    # 2. 普通传感器
+    # --- 阶梯数据实体 ---
+    "accuWq": {
+        "name": "阶梯周期内累计用水",
+        "unit": "m³",
+        "icon": "mdi:water-percent",
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "level1": {
+        "name": "第一阶梯上限",
+        "unit": "m³",
+        "icon": "mdi:stairs",
+        "state_class": None,
+    },
+    "level2": {
+        "name": "第二阶梯上限",
+        "unit": "m³",
+        "icon": "mdi:stairs",
+        "state_class": None,
+    },
+    "lastMeterData": {
+        "name": "上次抄表底数",
+        "unit": "m³",
+        "icon": "mdi:counter",
+        "state_class": SensorStateClass.TOTAL_INCREASING,
+    },
+    "ladder_period": {
+        "name": "阶梯计费周期",
+        "unit": None,
+        "icon": "mdi:calendar-range",
+        "state_class": None,
+    },
+    # --- 基础业务数据 ---
     "waterFee4Year": {
         "name": "年度水费总额",
         "unit": "元",
@@ -74,33 +105,45 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
     """解析原始 JSON，提取需要的字段。"""
     data = {}
 
-    # 1. 提取顶层汇总数据 (4 = for, 代表本年度)
+    # 1. 提取主图表数据
     for k in ["waterFee4Year", "water4Year", "garbageFee4Year"]:
         if k in raw:
             data[k] = raw[k]
 
-    # 将 water4Year 直接赋值给能源面板专用的 total_water_usage
     if "water4Year" in data:
         data["total_water_usage"] = data["water4Year"]
 
-    # 2. 提取数组数据（假设按时间正序，最后一条为最新）
     months = raw.get("months", [])
     sums = raw.get("waterSums", [])
 
     if months and sums and len(months) == len(sums):
-        # 最新一期
         data["latest_date"] = months[-1]
         try:
             data["latest_amount"] = float(sums[-1]) if sums[-1] else None
         except ValueError:
             data["latest_amount"] = None
 
-        # 上一期（倒数第二条）
         if len(sums) > 1:
             try:
                 data["previous_amount"] = float(sums[-2]) if sums[-2] else None
             except ValueError:
                 data["previous_amount"] = None
+
+    # 2. 提取阶梯数据
+    ladder = raw.get("ladder_info", {})
+    if ladder:
+        data["accuWq"] = ladder.get("accuWq")
+        data["level1"] = ladder.get("level1")
+        data["level2"] = ladder.get("level2")
+        data["lastMeterData"] = ladder.get("lastMeterData")
+        
+        b_date = str(ladder.get("beginDate", ""))
+        e_date = str(ladder.get("endDate", ""))
+        if len(b_date) == 8 and len(e_date) == 8:
+            # 格式化 20260701 -> 2026-07-01
+            b_str = f"{b_date[:4]}-{b_date[4:6]}-{b_date[6:]}"
+            e_str = f"{e_date[:4]}-{e_date[4:6]}-{e_date[6:]}"
+            data["ladder_period"] = f"{b_str} 至 {e_str}"
 
     return data
 
@@ -178,7 +221,7 @@ class jlwaterRawSensor(_Base, SensorEntity):
     """保留完整原始 JSON 方便调试，已改名为 更新时间。"""
 
     _attr_icon = "mdi:code-json"
-    _attr_name = "更新时间"  # 修改名称
+    _attr_name = "更新时间"
 
     def __init__(self, coordinator: jlwaterCoordinator) -> None:
         super().__init__(coordinator)
