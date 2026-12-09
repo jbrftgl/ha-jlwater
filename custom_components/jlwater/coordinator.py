@@ -67,7 +67,7 @@ class jlwaterClient:
         session = self._new_session()
         try:
             session.get(LOGIN_URL, timeout=10)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             raise RuntimeError(f"获取登录页失败: {err}") from err
 
         for attempt in range(MAX_LOGIN_RETRY):
@@ -102,7 +102,7 @@ class jlwaterClient:
                     _LOGGER.debug("南京水务登录成功")
                     return session
                 _LOGGER.warning("登录失败(第 %s 次): %s", attempt + 1, data)
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
                 _LOGGER.warning("登录异常(第 %s 次): %s", attempt + 1, err)
             time.sleep(1)
 
@@ -122,7 +122,7 @@ class jlwaterClient:
 
         try:
             resp = self._session.get(url, headers=headers, timeout=15)
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             self._session = None
             raise RuntimeError(f"请求 charts 异常: {err}") from err
 
@@ -134,7 +134,7 @@ class jlwaterClient:
 
         try:
             data = resp.json()
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             raise RuntimeError(f"响应非 JSON: {err}") from err
 
         code = str(data.get("code"))
@@ -146,7 +146,7 @@ class jlwaterClient:
         return data
 
     def fetch_ladder_info(self) -> dict[str, Any]:
-        """获取阶梯信息。"""
+        """获取阶梯信息，显式传入 consNo 参数。"""
         if self._session is None:
             self._session = self._login()
 
@@ -157,13 +157,20 @@ class jlwaterClient:
             "X-Requested-With": "XMLHttpRequest",
         }
         try:
-            resp = self._session.get(LADDER_URL, headers=headers, timeout=10)
+            resp = self._session.get(
+                LADDER_URL, 
+                headers=headers, 
+                params={"consNo": self.cons_no}, 
+                timeout=10
+            )
             if resp.status_code == 200:
                 data = resp.json()
                 if str(data.get("code")) in ("200", "0"):
                     return data.get("data", {})
                 else:
-                    _LOGGER.warning("阶梯接口返回异常: %s", data.get("message"))
+                    _LOGGER.warning("阶梯接口返回异常: %s", data)
+            else:
+                _LOGGER.warning("阶梯接口 HTTP 状态异常: %s", resp.status_code)
         except Exception as err:
             _LOGGER.warning("获取阶梯信息异常: %s", err)
         return {}
@@ -200,7 +207,7 @@ class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if ladder_data:
                 data["ladder_info"] = ladder_data
                 
-        except Exception as err:  # noqa: BLE001
+        except Exception as err:
             raise UpdateFailed(str(err)) from err
         
         data["update_time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
