@@ -30,7 +30,25 @@ _ENTITY_TYPES = {
         "state_class": SensorStateClass.TOTAL_INCREASING,
         "device_class": SensorDeviceClass.WATER,
     },
-    # --- 阶梯数据实体 ---
+    # --- 阶梯与计费实体 ---
+    "current_ladder": {
+        "name": "当前阶梯",
+        "unit": None,
+        "icon": "mdi:stairs-up",
+        "state_class": None,
+    },
+    "current_price": {
+        "name": "当前阶梯单价",
+        "unit": "元/m³",
+        "icon": "mdi:currency-cny",
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "estimated_fee": {
+        "name": "周期预估水费",
+        "unit": "元",
+        "icon": "mdi:cash-multiple",
+        "state_class": SensorStateClass.TOTAL,
+    },
     "accuWq": {
         "name": "阶梯周期内累计用水",
         "unit": "m³",
@@ -129,21 +147,42 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
             except ValueError:
                 data["previous_amount"] = None
 
-    # 2. 提取阶梯数据
+    # 2. 提取阶梯数据及计费计算
     ladder = raw.get("ladder_info", {})
     if ladder:
-        data["accuWq"] = ladder.get("accuWq")
-        data["level1"] = ladder.get("level1")
-        data["level2"] = ladder.get("level2")
+        accuWq = float(ladder.get("accuWq") or 0)
+        lvl1 = float(ladder.get("level1") or 200)
+        lvl2 = float(ladder.get("level2") or 270)
+
+        data["accuWq"] = accuWq
+        data["level1"] = lvl1
+        data["level2"] = lvl2
         data["lastMeterData"] = ladder.get("lastMeterData")
         
         b_date = str(ladder.get("beginDate", ""))
         e_date = str(ladder.get("endDate", ""))
         if len(b_date) == 8 and len(e_date) == 8:
-            # 格式化 20260701 -> 2026-07-01
             b_str = f"{b_date[:4]}-{b_date[4:6]}-{b_date[6:]}"
             e_str = f"{e_date[:4]}-{e_date[4:6]}-{e_date[6:]}"
             data["ladder_period"] = f"{b_str} 至 {e_str}"
+
+        # 阶梯水价计算 (南京水务标准)
+        price1 = 3.42
+        price2 = 4.32
+        price3 = 7.02
+
+        if accuWq <= lvl1:
+            data["current_ladder"] = "第一阶梯"
+            data["current_price"] = price1
+            data["estimated_fee"] = round(accuWq * price1, 2)
+        elif accuWq <= lvl2:
+            data["current_ladder"] = "第二阶梯"
+            data["current_price"] = price2
+            data["estimated_fee"] = round(lvl1 * price1 + (accuWq - lvl1) * price2, 2)
+        else:
+            data["current_ladder"] = "第三阶梯"
+            data["current_price"] = price3
+            data["estimated_fee"] = round(lvl1 * price1 + (lvl2 - lvl1) * price2 + (accuWq - lvl2) * price3, 2)
 
     return data
 
