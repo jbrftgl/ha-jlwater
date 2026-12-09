@@ -21,5 +21,6 @@ LOGIN_URL = "https://www.jlwater.com/login.html"
 CAPTCHA_URL = "https://www.jlwater.com/captcha"
 AJAX_LOGIN_URL = "https://www.jlwater.com/user/ajaxLogin"
 CHART_URL_TEMPLATE = "https://www.jlwater.com/waterFee/charts?consNo={cons_no}"
+LADDER_URL = "https://www.jlwater.com/user/getUserLadderInfo"
 
 MAX_LOGIN_RETRY = 3
