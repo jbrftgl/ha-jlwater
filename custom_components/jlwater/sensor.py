@@ -116,6 +116,19 @@ _ENTITY_TYPES = {
         "icon": "mdi:calendar",
         "state_class": None,
     },
+    # --- 图表专用历史数据实体 ---
+    "history_current_year": {
+        "name": "本年度历史账单",
+        "unit": "期",
+        "icon": "mdi:chart-timeline-variant",
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "history_recent_6": {
+        "name": "近6期历史账单",
+        "unit": "期",
+        "icon": "mdi:history",
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
 }
 
 
@@ -253,11 +266,17 @@ class jlwaterSensor(_Base, SensorEntity):
     def native_value(self) -> Any:
         if not self.coordinator.data:
             return None
+            
+        # 图表实体的状态返回期数
+        if self._key in ["history_current_year", "history_recent_6"]:
+            return len(self.coordinator.data.get("months", []))
+
         parsed = _parse_raw_data(self.coordinator.data)
         return parsed.get(self._key)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        # 1. 最近一期用水量实体，附带 history
         if self._key == "latest_amount" and self.coordinator.data:
             raw = self.coordinator.data
             months = raw.get("months", [])
@@ -270,6 +289,23 @@ class jlwaterSensor(_Base, SensorEntity):
                     except ValueError:
                         continue
                 return {"history": history}
+
+        # 2. 专用的历史图表实体
+        if self._key in ["history_current_year", "history_recent_6"] and self.coordinator.data:
+            raw = self.coordinator.data
+            months = raw.get("months", [])
+            sums = raw.get("waterSums", [])
+            
+            history_data = []
+            if months and sums and len(months) == len(sums):
+                for m, s in zip(months, sums):
+                    try:
+                        history_data.append({"date": m, "amount": float(s)})
+                    except ValueError:
+                        continue
+                        
+            return {"history": history_data}
+
         return {}
 
 
