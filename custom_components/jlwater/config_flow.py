@@ -1,6 +1,7 @@
 """Config / Options flow for 南京水务 (jlwater)."""
 from __future__ import annotations
 
+import datetime
 import logging
 from typing import Any
 
@@ -73,7 +74,10 @@ class jlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def _validate(username: str, password: str, ocr_url: str, cons_no: str) -> None:
-        jlwaterClient(username, password, ocr_url, cons_no).fetch_chart()
+        """验证账号密码是否有效。"""
+        # 获取当前年份并传入
+        current_year = datetime.datetime.now().year
+        jlwaterClient(username, password, ocr_url, cons_no).fetch_chart(current_year)
 
     @staticmethod
     @callback
