@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import datetime
 import logging
 import re
 import time
@@ -109,6 +110,7 @@ class jlwaterClient:
         raise RuntimeError("登录重试全部失败")
 
     def fetch_chart(self) -> dict[str, Any]:
+        """获取图表数据（内部自动带 year 参数）。"""
         if self._session is None:
             self._session = self._login()
 
@@ -118,7 +120,10 @@ class jlwaterClient:
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "X-Requested-With": "XMLHttpRequest",
         }
-        url = CHART_URL_TEMPLATE.format(cons_no=self.cons_no)
+        
+        # 获取当前年份，并格式化 URL
+        current_year = datetime.datetime.now().year
+        url = CHART_URL_TEMPLATE.format(cons_no=self.cons_no, year=current_year)
 
         try:
             resp = self._session.get(url, headers=headers, timeout=15)
@@ -202,7 +207,6 @@ class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             data = await self.hass.async_add_executor_job(self.client.fetch_chart)
             
-            # 获取阶梯信息并合并到主数据中
             ladder_data = await self.hass.async_add_executor_job(self.client.fetch_ladder_info)
             if ladder_data:
                 data["ladder_info"] = ladder_data
