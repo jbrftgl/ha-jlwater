@@ -20,7 +20,6 @@ from .coordinator import jlwaterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-# 定义我们要生成的实体及其属性 (4 = for)
 _ENTITY_TYPES = {
     # --- 能源面板 / 核心用水实体 ---
     "total_water_usage": {
@@ -136,7 +135,6 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
     """解析原始 JSON，提取需要的字段。"""
     data = {}
 
-    # 1. 提取主图表数据
     for k in ["waterFee4Year", "water4Year", "garbageFee4Year"]:
         if k in raw:
             data[k] = raw[k]
@@ -160,11 +158,9 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
             except ValueError:
                 data["previous_amount"] = None
 
-    # 2. 提取阶梯数据及计费计算
     ladder = raw.get("ladder_info", {})
     
     if ladder:
-        # 接口成功返回
         accuWq = float(ladder.get("accuWq") or 0)
         lvl1 = float(ladder.get("level1") or 200)
         lvl2 = float(ladder.get("level2") or 270)
@@ -174,8 +170,6 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
         data["level1"] = lvl1
         data["level2"] = lvl2
         data["lastMeterData"] = last_meter
-        
-        # 计算水表总读数 = 上次底数 + 阶梯周期内累计用水
         data["total_water_usage"] = last_meter + accuWq
         
         b_date = str(ladder.get("beginDate", ""))
@@ -185,8 +179,6 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
             e_str = f"{e_date[:4]}-{e_date[4:6]}-{e_date[6:]}"
             data["ladder_period"] = f"{b_str} 至 {e_str}"
     else:
-        # 接口失败，降级使用年度总用水量估算（避免实体变未知）
-        _LOGGER.debug("未获取到阶梯信息，降级使用年度用水量进行估算")
         accuWq = float(raw.get("water4Year") or 0)
         lvl1 = 200.0
         lvl2 = 270.0
@@ -196,7 +188,6 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
         data["lastMeterData"] = None
         data["ladder_period"] = "未获取到(估算)"
 
-    # 3. 计算阶梯水价
     price1 = 3.42
     price2 = 4.32
     price3 = 7.02
@@ -268,45 +259,50 @@ class jlwaterSensor(_Base, SensorEntity):
             return None
             
         # 图表实体的状态返回期数
-        if self._key in ["history_current_year", "history_recent_6"]:
-            return len(self.coordinator.data.get("months", []))
+        if self._key == "history_recent_6":
+            return len(self.coordinator.data.get("recent", {}).get("months", []))
+        if self._key == "history_current_year":
+            return len(self.coordinator.data.get("year", {}).get("months", []))
 
-        parsed = _parse_raw_data(self.coordinator.data)
+        # 其他实体（表头等）统一从 year 数据里取
+        raw = self.coordinator.data.get("year") or {}
+        parsed = _parse_raw_data(raw)
         return parsed.get(self._key)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        # 1. 最近一期用水量实体，附带 history
-        if self._key == "latest_amount" and self.coordinator.data:
-            raw = self.coordinator.data
-            months = raw.get("months", [])
-            sums = raw.get("waterSums", [])
-            if months and sums:
-                history = []
-                for m, s in zip(months, sums):
-                    try:
-                        history.append({"date": m, "amount": float(s)})
-                    except ValueError:
-                        continue
-                return {"history": history}
+        if not self.coordinator.data:
+            return {}
 
-        # 2. 专用的历史图表实体
-        if self._key in ["history_current_year", "history_recent_6"] and self.coordinator.data:
-            raw = self.coordinator.data
-            months = raw.get("months", [])
-            sums = raw.get("waterSums", [])
-            
-            history_data = []
-            if months and sums and len(months) == len(sums):
-                for m, s in zip(months, sums):
-                    try:
-                        history_data.append({"date": m, "amount": float(s)})
-                    except ValueError:
-                        continue
-                        
-            return {"history": history_data}
+        # 1. 近6期图表实体
+        if self._key == "history_recent_6":
+            raw = self.coordinator.data.get("recent", {})
+            return {"history": self._build_history(raw)}
+
+        # 2. 本年度图表实体
+        if self._key == "history_current_year":
+            raw = self.coordinator.data.get("year", {})
+            return {"history": self._build_history(raw)}
+
+        # 3. 兼容最近一期用水量实体
+        if self._key == "latest_amount":
+            raw = self.coordinator.data.get("recent") or self.coordinator.data.get("year") or {}
+            return {"history": self._build_history(raw)}
 
         return {}
+        
+    def _build_history(self, raw_data: dict) -> list:
+        """构建前端需要的 history 列表格式。"""
+        months = raw_data.get("months", [])
+        sums = raw_data.get("waterSums", [])
+        history = []
+        if months and sums and len(months) == len(sums):
+            for m, s in zip(months, sums):
+                try:
+                    history.append({"date": m, "amount": float(s)})
+                except ValueError:
+                    continue
+        return history
 
 
 class jlwaterRawSensor(_Base, SensorEntity):
