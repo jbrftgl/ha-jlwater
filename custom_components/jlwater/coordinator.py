@@ -18,7 +18,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .const import (
     AJAX_LOGIN_URL,
     CAPTCHA_URL,
-    CHART_URL_TEMPLATE,
+    CHART_URL_RECENT,
+    CHART_URL_YEAR,
     DOMAIN,
     LADDER_URL,
     LOGIN_URL,
@@ -109,8 +110,8 @@ class jlwaterClient:
 
         raise RuntimeError("登录重试全部失败")
 
-    def fetch_chart(self) -> dict[str, Any]:
-        """获取图表数据（内部自动带 year 参数）。"""
+    def fetch_chart(self, url: str) -> dict[str, Any]:
+        """通用图表请求方法。"""
         if self._session is None:
             self._session = self._login()
 
@@ -120,9 +121,6 @@ class jlwaterClient:
             "Accept": "application/json, text/javascript, */*; q=0.01",
             "X-Requested-With": "XMLHttpRequest",
         }
-        
-        current_year = datetime.datetime.now().year
-        url = CHART_URL_TEMPLATE.format(cons_no=self.cons_no, year=current_year)
 
         try:
             resp = self._session.get(url, headers=headers, timeout=15)
@@ -134,13 +132,12 @@ class jlwaterClient:
             self._session = None
             raise RuntimeError(f"HTTP {resp.status_code}，需要重新登录")
 
-        # 核心防呆机制：如果返回的是 HTML 而不是 JSON，说明被重定向或报错
         try:
             data = resp.json()
         except ValueError:
             text_preview = resp.text[:150].replace("\n", " ")
             _LOGGER.error("charts 接口返回非 JSON (HTTP %s)，内容预览: %s", resp.status_code, text_preview)
-            self._session = None  # 强制清空 Session，下次重登
+            self._session = None
             raise RuntimeError(f"响应非 JSON (可能 Session 过期)，即将重新登录") from None
 
         code = str(data.get("code"))
@@ -150,6 +147,28 @@ class jlwaterClient:
         if code != "0":
             raise RuntimeError(f"业务码 {code}: {data.get('msg')}")
         return data
+
+    def fetch_all_charts(self) -> dict[str, Any]:
+        """获取本年度和近6期的图表数据。"""
+        current_year = datetime.datetime.now().year
+        
+        # 1. 请求本年度数据
+        url_year = CHART_URL_YEAR.format(cons_no=self.cons_no, year=current_year)
+        year_data = self.fetch_chart(url_year)
+        _LOGGER.info("本年度 charts 数据: %s", year_data)
+        
+        # 稍微停顿一下，防止并发被风控
+        time.sleep(1)
+
+        # 2. 请求近6期数据（不带 year）
+        url_recent = CHART_URL_RECENT.format(cons_no=self.cons_no)
+        recent_data = self.fetch_chart(url_recent)
+        _LOGGER.info("近6期 charts 数据: %s", recent_data)
+
+        return {
+            "year_data": year_data,
+            "recent_data": recent_data
+        }
 
     def fetch_ladder_info(self) -> dict[str, Any]:
         """获取阶梯信息，显式传入 consNo 参数。"""
@@ -212,8 +231,15 @@ class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            data = await self.hass.async_add_executor_job(self.client.fetch_chart)
+            # 合并请求年度数据和近6期数据
+            chart_data = await self.hass.async_add_executor_job(self.client.fetch_all_charts)
             
+            data = {
+                "year_data": chart_data.get("year_data", {}),
+                "recent_data": chart_data.get("recent_data", {})
+            }
+            
+            # 获取阶梯数据
             ladder_data = await self.hass.async_add_executor_job(self.client.fetch_ladder_info)
             if ladder_data:
                 data["ladder_info"] = ladder_data
