@@ -16,11 +16,15 @@ DEFAULT_OCR_URL = "http://YOUR_OCR_SERVER_IP:7777/classification"
 DEFAULT_CONS_NO = ""
 DEFAULT_SCAN_INTERVAL = 3600  # 秒
 
-# 接口地址 (加入了 year 占位符)
+# 接口地址
 LOGIN_URL = "https://www.jlwater.com/login.html"
 CAPTCHA_URL = "https://www.jlwater.com/captcha"
 AJAX_LOGIN_URL = "https://www.jlwater.com/user/ajaxLogin"
-CHART_URL_TEMPLATE = "https://www.jlwater.com/waterFee/charts?consNo={cons_no}&year={year}"
+
+# 带 year 参数（本年度）
+CHART_URL_YEAR = "https://www.jlwater.com/waterFee/charts?consNo={cons_no}&year={year}"
+# 不带 year 参数（近6期）
+CHART_URL_RECENT = "https://www.jlwater.com/waterFee/charts?consNo={cons_no}"
 LADDER_URL = "https://www.jlwater.com/user/getUserLadderInfo"
 
 MAX_LOGIN_RETRY = 3
