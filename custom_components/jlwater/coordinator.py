@@ -109,8 +109,8 @@ class jlwaterClient:
 
         raise RuntimeError("登录重试全部失败")
 
-    def fetch_chart(self, year: int | None = None) -> dict[str, Any]:
-        """获取图表数据（支持带/不带 year 参数）。"""
+    def fetch_chart(self) -> dict[str, Any]:
+        """获取图表数据（内部自动带 year 参数）。"""
         if self._session is None:
             self._session = self._login()
 
@@ -121,12 +121,8 @@ class jlwaterClient:
             "X-Requested-With": "XMLHttpRequest",
         }
         
-        # 动态构建 URL
-        if year:
-            url = CHART_URL_TEMPLATE.format(cons_no=self.cons_no, year=year)
-        else:
-            # 替换掉 &year={year} 以获得仅带 consNo 的近期接口
-            url = CHART_URL_TEMPLATE.replace("&year={year}", "").format(cons_no=self.cons_no)
+        current_year = datetime.datetime.now().year
+        url = CHART_URL_TEMPLATE.format(cons_no=self.cons_no, year=current_year)
 
         try:
             resp = self._session.get(url, headers=headers, timeout=15)
@@ -137,13 +133,15 @@ class jlwaterClient:
         if resp.status_code in (401, 403):
             self._session = None
             raise RuntimeError(f"HTTP {resp.status_code}，需要重新登录")
-        if resp.status_code != 200:
-            raise RuntimeError(f"HTTP {resp.status_code}")
 
+        # 核心防呆机制：如果返回的是 HTML 而不是 JSON，说明被重定向或报错
         try:
             data = resp.json()
-        except Exception as err:
-            raise RuntimeError(f"响应非 JSON: {err}") from err
+        except ValueError:
+            text_preview = resp.text[:150].replace("\n", " ")
+            _LOGGER.error("charts 接口返回非 JSON (HTTP %s)，内容预览: %s", resp.status_code, text_preview)
+            self._session = None  # 强制清空 Session，下次重登
+            raise RuntimeError(f"响应非 JSON (可能 Session 过期)，即将重新登录") from None
 
         code = str(data.get("code"))
         if code in ("401", "1001"):
@@ -171,8 +169,14 @@ class jlwaterClient:
                 params={"consNo": self.cons_no}, 
                 timeout=10
             )
+            
             if resp.status_code == 200:
-                data = resp.json()
+                try:
+                    data = resp.json()
+                except ValueError:
+                    _LOGGER.warning("阶梯接口返回非 JSON，可能被拦截")
+                    return {}
+                    
                 if str(data.get("code")) in ("200", "0"):
                     return data.get("data", {})
                 else:
@@ -208,30 +212,14 @@ class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            # 获取当前年份
-            current_year = datetime.datetime.now().year
-
-            # 1. 请求近6期数据 (不带 year)
-            recent_data = await self.hass.async_add_executor_job(
-                self.client.fetch_chart, None
-            )
+            data = await self.hass.async_add_executor_job(self.client.fetch_chart)
             
-            # 2. 请求本年度数据 (带 year)
-            year_data = await self.hass.async_add_executor_job(
-                self.client.fetch_chart, current_year
-            )
-            
-            # 3. 获取阶梯数据
             ladder_data = await self.hass.async_add_executor_job(self.client.fetch_ladder_info)
             if ladder_data:
-                year_data["ladder_info"] = ladder_data
-                
-            # 将两种数据用 recent 和 year 区分
-            return {
-                "recent": recent_data,
-                "year": year_data,
-                "update_time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
-            }
+                data["ladder_info"] = ladder_data
                 
         except Exception as err:
             raise UpdateFailed(str(err)) from err
+        
+        data["update_time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+        return data
