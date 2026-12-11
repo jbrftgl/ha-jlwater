@@ -53,7 +53,8 @@
 
 ## 截图
 
-（略）
+<img width="1912" height="922" alt="image" src="https://github.com/user-attachments/assets/93a82427-4fad-4928-ac44-0f29fcae03ef" />
+
 
 ## 许可
 
