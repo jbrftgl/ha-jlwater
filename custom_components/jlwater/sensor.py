@@ -257,7 +257,7 @@ class _Base(CoordinatorEntity[jlwaterCoordinator]):
         return DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=f"南京水务 {entry.data.get('username', 'account')}",
-            manufacturer="jlwater.com",
+            manufacturer="jbrftgl",
             model="水费账户",
             configuration_url="https://www.jlwater.com/index",
         )
