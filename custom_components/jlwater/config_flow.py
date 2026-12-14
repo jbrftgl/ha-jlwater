@@ -11,6 +11,7 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
+    CHART_URL_RECENT,
     CONF_CONS_NO,
     CONF_OCR_URL,
     CONF_PASSWORD,
@@ -74,7 +75,8 @@ class jlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     def _validate(username: str, password: str, ocr_url: str, cons_no: str) -> None:
         """验证账号密码是否有效。"""
-        jlwaterClient(username, password, ocr_url, cons_no).fetch_chart()
+        client = jlwaterClient(username, password, ocr_url, cons_no)
+        client.fetch_chart(CHART_URL_RECENT.format(cons_no=cons_no))
 
     @staticmethod
     @callback
