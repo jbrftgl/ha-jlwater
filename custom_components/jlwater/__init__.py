@@ -8,11 +8,13 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     CONF_CONS_NO,
+    CONF_FAMILY_SIZE,
     CONF_OCR_URL,
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
     CONF_USERNAME,
     DEFAULT_CONS_NO,
+    DEFAULT_FAMILY_SIZE,
     DEFAULT_OCR_URL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -39,6 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ocr_url=data.get(CONF_OCR_URL, DEFAULT_OCR_URL),
         cons_no=data.get(CONF_CONS_NO, DEFAULT_CONS_NO),
         scan_interval=int(data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)),
+        family_size=int(data.get(CONF_FAMILY_SIZE, DEFAULT_FAMILY_SIZE)),
     )
     await coordinator.async_config_entry_first_refresh()
 
