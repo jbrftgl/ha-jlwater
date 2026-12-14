@@ -18,7 +18,7 @@
 ### HACS（推荐）
 
 1. HACS → 集成 → 右上角 ⋮ → **自定义存储库**
-2. 添加 `https://github.com/jbrftgi/ha-jlwater`，类别选 **Integration**
+2. 添加 `https://github.com/jbrftgl/ha-jlwater`，类别选 **Integration**
 3. 搜索「南京水务」安装，重启 Home Assistant
 
 ### 手动
