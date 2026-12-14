@@ -1,13 +1,14 @@
 """针对南京水务 charts 接口的专用 Sensor 实体。"""
 from __future__ import annotations
 
+import datetime
 import logging
 from typing import Any
 
 from homeassistant.components.sensor import (
+    SensorDeviceClass,
     SensorEntity,
     SensorStateClass,
-    SensorDeviceClass,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -23,7 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 _ENTITY_TYPES = {
     # --- 能源面板 / 核心用水实体 ---
     "total_water_usage": {
-        "name": "累计用水量", 
+        "name": "累计用水量",
         "unit": "m³",
         "icon": "mdi:water",
         "state_class": SensorStateClass.TOTAL_INCREASING,
@@ -42,12 +43,6 @@ _ENTITY_TYPES = {
         "icon": "mdi:currency-cny",
         "state_class": SensorStateClass.MEASUREMENT,
     },
-    "estimated_fee": {
-        "name": "周期预估水费",
-        "unit": "元",
-        "icon": "mdi:cash-multiple",
-        "state_class": SensorStateClass.TOTAL,
-    },
     "accuWq": {
         "name": "阶梯周期内累计用水",
         "unit": "m³",
@@ -55,13 +50,13 @@ _ENTITY_TYPES = {
         "state_class": SensorStateClass.MEASUREMENT,
     },
     "level1": {
-        "name": "第一阶梯上限",
+        "name": "第一阶梯上限（默认3人）",
         "unit": "m³",
         "icon": "mdi:stairs",
         "state_class": None,
     },
     "level2": {
-        "name": "第二阶梯上限",
+        "name": "第二阶梯上限（默认3人）",
         "unit": "m³",
         "icon": "mdi:stairs",
         "state_class": None,
@@ -131,9 +126,31 @@ _ENTITY_TYPES = {
 }
 
 
-def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
+def _calc_ladder_limits(family_size: int) -> tuple[float, float, str]:
+    """按家庭人口计算年阶梯上限。
+
+    - 3人及以下：第一阶梯 200 m³，第二阶梯 270 m³
+    - 4人及以上：第一阶梯 65×人数，第二阶梯 85×人数
+    """
+    if family_size <= 3:
+        return (
+            200.0,
+            270.0,
+            "默认按3人及以下标准：第一阶梯200m³/年，第二阶梯270m³/年",
+        )
+    lvl1 = float(family_size * 65)
+    lvl2 = float(family_size * 85)
+    return (
+        lvl1,
+        lvl2,
+        f"按{family_size}人标准：第一阶梯65×{family_size}={lvl1:g}m³/年，"
+        f"第二阶梯85×{family_size}={lvl2:g}m³/年",
+    )
+
+
+def _parse_raw_data(raw: dict[str, Any], family_size: int = 3) -> dict[str, Any]:
     """解析原始 JSON，提取需要的字段。"""
-    data = {}
+    data: dict[str, Any] = {}
 
     # 1. 提取主图表数据
     data["waterFee4Year"] = raw.get("waterFee4Year", 0.0)
@@ -161,23 +178,23 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
         data["latest_amount"] = 0.0
         data["previous_amount"] = 0.0
 
-    # 2. 提取阶梯数据及计费计算
+    # 2. 阶梯上限按家庭人口计算，忽略接口错误的 180/238
+    lvl1, lvl2, _note = _calc_ladder_limits(family_size)
+
+    # 3. 提取阶梯数据
     ladder = raw.get("ladder_info", {})
-    
+    ladder_flag = ""
+
     if ladder:
         accuWq = float(ladder.get("accuWq") or 0)
-        lvl1 = float(ladder.get("level1") or 200)
-        lvl2 = float(ladder.get("level2") or 270)
         last_meter = float(ladder.get("lastMeterData") or 0)
-        
+
         data["accuWq"] = accuWq
         data["level1"] = lvl1
         data["level2"] = lvl2
         data["lastMeterData"] = last_meter
-        
-        # 计算水表总读数 = 上次底数 + 阶梯周期内累计用水
         data["total_water_usage"] = round(last_meter + accuWq, 2)
-        
+
         b_date = str(ladder.get("beginDate", ""))
         e_date = str(ladder.get("endDate", ""))
         if len(b_date) == 8 and len(e_date) == 8:
@@ -185,35 +202,48 @@ def _parse_raw_data(raw: dict[str, Any]) -> dict[str, Any]:
             e_str = f"{e_date[:4]}-{e_date[4:6]}-{e_date[6:]}"
             data["ladder_period"] = f"{b_str} 至 {e_str}"
         else:
-            data["ladder_period"] = "格式错误"
+            year = datetime.datetime.now().year
+            data["ladder_period"] = f"{year}-01-01 至 {year}-12-31"
+
+        ladder_flag = str(ladder.get("ladderFlag", "")).strip()
     else:
-        # 降级估算
+        # 降级
         accuWq = float(raw.get("water4Year") or 0)
-        lvl1 = 200.0
-        lvl2 = 270.0
         data["accuWq"] = accuWq
         data["level1"] = lvl1
         data["level2"] = lvl2
         data["lastMeterData"] = 0.0
-        data["ladder_period"] = "未获取到(估算)"
+        year = datetime.datetime.now().year
+        data["ladder_period"] = f"{year}-01-01 至 {year}-12-31（未获取阶梯信息）"
 
-    # 3. 计算阶梯水价
+    # 4. 阶梯水价：优先 ladderFlag，兜底按阶梯周期累计用水对比上限
     price1 = 3.42
     price2 = 4.32
     price3 = 7.02
 
-    if accuWq <= lvl1:
+    if ladder_flag in ("1", "01", "第一阶梯"):
+        tier = "第一阶梯"
+    elif ladder_flag in ("2", "02", "第二阶梯"):
+        tier = "第二阶梯"
+    elif ladder_flag in ("3", "03", "第三阶梯"):
+        tier = "第三阶梯"
+    else:
+        if accuWq <= lvl1:
+            tier = "第一阶梯"
+        elif accuWq <= lvl2:
+            tier = "第二阶梯"
+        else:
+            tier = "第三阶梯"
+
+    if tier == "第一阶梯":
         data["current_ladder"] = "第一阶梯"
         data["current_price"] = price1
-        data["estimated_fee"] = round(accuWq * price1, 2)
-    elif accuWq <= lvl2:
+    elif tier == "第二阶梯":
         data["current_ladder"] = "第二阶梯"
         data["current_price"] = price2
-        data["estimated_fee"] = round(lvl1 * price1 + (accuWq - lvl1) * price2, 2)
     else:
         data["current_ladder"] = "第三阶梯"
         data["current_price"] = price3
-        data["estimated_fee"] = round(lvl1 * price1 + (lvl2 - lvl1) * price2 + (accuWq - lvl2) * price3, 2)
 
     return data
 
@@ -277,30 +307,39 @@ class jlwaterSensor(_Base, SensorEntity):
         if "device_class" in info:
             self._attr_device_class = info["device_class"]
 
+        # 阶梯上限实体名称按家庭人口显示
+        fs = getattr(coordinator, "family_size", 3)
+        if key == "level1":
+            self._attr_name = (
+                "第一阶梯上限（默认3人）" if fs <= 3 else f"第一阶梯上限（{fs}人）"
+            )
+        elif key == "level2":
+            self._attr_name = (
+                "第二阶梯上限（默认3人）" if fs <= 3 else f"第二阶梯上限（{fs}人）"
+            )
+
     @property
     def native_value(self) -> Any:
         if not self.coordinator.data:
             return 0.0
-            
+
         year_data = self.coordinator.data.get("year_data", {})
         recent_data = self.coordinator.data.get("recent_data", {})
-        
-        # 图表实体的状态返回期数
+        fs = getattr(self.coordinator, "family_size", 3)
+
         if self._key == "history_recent_6":
             return len(recent_data.get("months", []))
         if self._key == "history_current_year":
             return len(year_data.get("months", []))
 
-        # 基础业务数据从 year_data 取，同时把 ladder_info 合并进去用于阶梯计算
         raw_for_base = dict(year_data)
         if "ladder_info" in self.coordinator.data:
             raw_for_base["ladder_info"] = self.coordinator.data["ladder_info"]
-            
-        parsed = _parse_raw_data(raw_for_base)
-        
-        # 如果是最近一期和上一期，优先从 recent_data 获取（因为它肯定包含最新的）
+
+        parsed = _parse_raw_data(raw_for_base, fs)
+
         if self._key in ["latest_amount", "previous_amount", "latest_date"]:
-            recent_parsed = _parse_raw_data(recent_data)
+            recent_parsed = _parse_raw_data(recent_data, fs)
             if recent_parsed.get(self._key) is not None:
                 return recent_parsed.get(self._key)
 
@@ -313,6 +352,26 @@ class jlwaterSensor(_Base, SensorEntity):
 
         year_data = self.coordinator.data.get("year_data", {})
         recent_data = self.coordinator.data.get("recent_data", {})
+        fs = getattr(self.coordinator, "family_size", 3)
+
+        if self._key in ("level1", "level2"):
+            _lvl1, _lvl2, note = _calc_ladder_limits(fs)
+            return {
+                "family_size": fs,
+                "rule": note,
+                "period_rule": (
+                    "居民阶梯水价以年为计量缴费周期，常规为每年1月1日至12月31日；"
+                    "新开户按开户月起至当年12月31日"
+                ),
+            }
+
+        if self._key == "ladder_period":
+            return {
+                "note": (
+                    "常规为每年1月1日至12月31日；"
+                    "新水费账户从开户月首日至当年12月31日"
+                )
+            }
 
         if self._key == "history_recent_6":
             return {"history": _build_history(recent_data)}
@@ -321,14 +380,13 @@ class jlwaterSensor(_Base, SensorEntity):
             return {"history": _build_history(year_data)}
 
         if self._key == "latest_amount":
-            # 优先挂载近6期的图表数据
             return {"history": _build_history(recent_data)}
 
         return {}
 
 
 class jlwaterRawSensor(_Base, SensorEntity):
-    """保留完整原始 JSON 方便调试，已改名为 更新时间。"""
+    """保留完整原始 JSON 方便调试，名称为更新时间。"""
 
     _attr_icon = "mdi:code-json"
     _attr_name = "更新时间"
