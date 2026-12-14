@@ -136,9 +136,13 @@ class jlwaterClient:
             data = resp.json()
         except ValueError:
             text_preview = resp.text[:150].replace("\n", " ")
-            _LOGGER.error("charts 接口返回非 JSON (HTTP %s)，内容预览: %s", resp.status_code, text_preview)
+            _LOGGER.error(
+                "charts 接口返回非 JSON (HTTP %s)，内容预览: %s",
+                resp.status_code,
+                text_preview,
+            )
             self._session = None
-            raise RuntimeError(f"响应非 JSON (可能 Session 过期)，即将重新登录") from None
+            raise RuntimeError("响应非 JSON (可能 Session 过期)，即将重新登录") from None
 
         code = str(data.get("code"))
         if code in ("401", "1001"):
@@ -151,23 +155,20 @@ class jlwaterClient:
     def fetch_all_charts(self) -> dict[str, Any]:
         """获取本年度和近6期的图表数据。"""
         current_year = datetime.datetime.now().year
-        
-        # 1. 请求本年度数据
+
         url_year = CHART_URL_YEAR.format(cons_no=self.cons_no, year=current_year)
         year_data = self.fetch_chart(url_year)
         _LOGGER.info("本年度 charts 数据: %s", year_data)
-        
-        # 稍微停顿一下，防止并发被风控
+
         time.sleep(1)
 
-        # 2. 请求近6期数据（不带 year）
         url_recent = CHART_URL_RECENT.format(cons_no=self.cons_no)
         recent_data = self.fetch_chart(url_recent)
         _LOGGER.info("近6期 charts 数据: %s", recent_data)
 
         return {
             "year_data": year_data,
-            "recent_data": recent_data
+            "recent_data": recent_data,
         }
 
     def fetch_ladder_info(self) -> dict[str, Any]:
@@ -183,23 +184,22 @@ class jlwaterClient:
         }
         try:
             resp = self._session.get(
-                LADDER_URL, 
-                headers=headers, 
-                params={"consNo": self.cons_no}, 
-                timeout=10
+                LADDER_URL,
+                headers=headers,
+                params={"consNo": self.cons_no},
+                timeout=10,
             )
-            
+
             if resp.status_code == 200:
                 try:
                     data = resp.json()
                 except ValueError:
                     _LOGGER.warning("阶梯接口返回非 JSON，可能被拦截")
                     return {}
-                    
+
                 if str(data.get("code")) in ("200", "0"):
                     return data.get("data", {})
-                else:
-                    _LOGGER.warning("阶梯接口返回异常: %s", data)
+                _LOGGER.warning("阶梯接口返回异常: %s", data)
             else:
                 _LOGGER.warning("阶梯接口 HTTP 状态异常: %s", resp.status_code)
         except Exception as err:
@@ -219,6 +219,7 @@ class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ocr_url: str,
         cons_no: str,
         scan_interval: int,
+        family_size: int = 3,
     ) -> None:
         super().__init__(
             hass,
@@ -227,25 +228,27 @@ class jlwaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=timedelta(seconds=scan_interval),
             config_entry=config_entry,
         )
+        self.family_size = family_size
         self.client = jlwaterClient(username, password, ocr_url, cons_no)
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            # 合并请求年度数据和近6期数据
-            chart_data = await self.hass.async_add_executor_job(self.client.fetch_all_charts)
-            
+            chart_data = await self.hass.async_add_executor_job(
+                self.client.fetch_all_charts
+            )
+
             data = {
                 "year_data": chart_data.get("year_data", {}),
-                "recent_data": chart_data.get("recent_data", {})
+                "recent_data": chart_data.get("recent_data", {}),
             }
-            
-            # 获取阶梯数据
-            ladder_data = await self.hass.async_add_executor_job(self.client.fetch_ladder_info)
+
+            ladder_data = await self.hass.async_add_executor_job(
+                self.client.fetch_ladder_info
+            )
             if ladder_data:
                 data["ladder_info"] = ladder_data
-                
         except Exception as err:
             raise UpdateFailed(str(err)) from err
-        
+
         data["update_time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
         return data
