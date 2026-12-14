@@ -13,11 +13,13 @@ from homeassistant.data_entry_flow import FlowResult
 from .const import (
     CHART_URL_RECENT,
     CONF_CONS_NO,
+    CONF_FAMILY_SIZE,
     CONF_OCR_URL,
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
     CONF_USERNAME,
     DEFAULT_CONS_NO,
+    DEFAULT_FAMILY_SIZE,
     DEFAULT_OCR_URL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
@@ -65,6 +67,9 @@ class jlwaterConfigFlow(ConfigFlow, domain=DOMAIN):
             vol.Required(CONF_OCR_URL, default=DEFAULT_OCR_URL): str,
             vol.Required(CONF_CONS_NO): str,
             vol.Optional(
+                CONF_FAMILY_SIZE, default=DEFAULT_FAMILY_SIZE
+            ): vol.All(int, vol.Range(min=1, max=10)),
+            vol.Optional(
                 CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL
             ): vol.All(int, vol.Range(min=60)),
         })
@@ -106,6 +111,10 @@ class jlwaterOptionsFlow(OptionsFlow):
             vol.Required(
                 CONF_CONS_NO, default=current.get(CONF_CONS_NO, DEFAULT_CONS_NO)
             ): str,
+            vol.Optional(
+                CONF_FAMILY_SIZE,
+                default=current.get(CONF_FAMILY_SIZE, DEFAULT_FAMILY_SIZE),
+            ): vol.All(int, vol.Range(min=1, max=10)),
             vol.Optional(
                 CONF_SCAN_INTERVAL,
                 default=current.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
